@@ -1,0 +1,67 @@
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: "smtp.gmail.com:587"
+  smtp_from: "${GMAIL_USER}"
+  smtp_auth_username: "${GMAIL_USER}"
+  smtp_auth_password: "${GMAIL_APP_PASSWORD}"
+  smtp_require_tls: true
+route:
+  receiver: email-default
+  group_by: ["alertname","severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity="critical"
+      receiver: email-critical
+      group_wait: 10s
+      repeat_interval: 1h
+receivers:
+  - name: email-default
+    email_configs:
+      - to: "${ALERT_EMAIL_TO}"
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status | toUpper }}][{{ .CommonLabels.severity | toUpper }}] {{ .GroupLabels.alertname }} - HomeLab'
+        html: |
+          <!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px">
+          <div style="background:#1f2937;padding:20px;border-radius:8px 8px 0 0">
+            <h1 style="color:#fff;margin:0;font-size:18px">HomeLab Monitor
+              <span style="float:right;font-size:12px;padding:3px 10px;border-radius:10px;background:{{ if eq .Status "firing" }}#ef4444{{ else }}#22c55e{{ end }}">{{ .Status | toUpper }}</span>
+            </h1>
+          </div>
+          <div style="border:1px solid #e5e7eb;padding:20px;border-radius:0 0 8px 8px">
+            {{ range .Alerts }}
+            <div style="border-left:4px solid {{ if eq .Labels.severity "critical" }}#ef4444{{ else }}#f59e0b{{ end }};padding:12px;margin-bottom:12px;background:#f9fafb">
+              <h3 style="margin:0 0 6px">{{ .Annotations.summary }}</h3>
+              <p style="margin:0;color:#555;font-size:13px">{{ .Annotations.description }}</p>
+            </div>
+            {{ end }}
+            <div style="text-align:center;margin-top:16px">
+              <a href="http://18.191.14.210:3000" style="background:#3b82f6;color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none;margin:4px;display:inline-block">Grafana</a>
+              <a href="http://18.191.14.210:9093" style="background:#6b7280;color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none;margin:4px;display:inline-block">Alertmanager</a>
+            </div>
+          </div></body></html>
+  - name: email-critical
+    email_configs:
+      - to: "${ALERT_EMAIL_TO}"
+        send_resolved: true
+        headers:
+          Subject: "CRITICAL: {{ .GroupLabels.alertname }} - IMMEDIATE ACTION REQUIRED"
+        html: |
+          <!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px">
+          <div style="background:#ef4444;padding:20px;border-radius:8px 8px 0 0">
+            <h1 style="color:#fff;margin:0">CRITICAL - HomeLab Monitor</h1>
+          </div>
+          <div style="border:2px solid #ef4444;padding:20px;border-radius:0 0 8px 8px">
+            {{ range .Alerts }}
+            <h2 style="color:#dc2626">{{ .Annotations.summary }}</h2>
+            <p>{{ .Annotations.description }}</p>
+            {{ end }}
+            <a href="http://18.191.14.210:3000" style="background:#ef4444;color:#fff;padding:10px 24px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block">Open Grafana</a>
+          </div></body></html>
+inhibit_rules:
+  - source_matchers: [severity="critical"]
+    target_matchers: [severity="warning"]
+    equal: ["alertname","instance"]
